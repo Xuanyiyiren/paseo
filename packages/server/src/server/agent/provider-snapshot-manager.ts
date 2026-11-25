@@ -81,11 +81,6 @@ import {
 } from "./provider-instances/index.js";
 import { LatestReading } from "./latest-reading.js";
 import { ProviderInstallations } from "./provider-installation/provider-installations.js";
-import {
-  ProviderRefreshSchedule,
-  systemProviderRefreshTimers,
-  type ProviderRefreshTimers,
-} from "./provider-refresh-schedule.js";
 
 type TargetUsageScope = Extract<UsageScope, { kind: "session" }>;
 interface TargetUsageScopeCacheEntry {
@@ -181,13 +176,6 @@ export interface ProviderSnapshotManagerOptions {
   builtinInstanceHooks?: Record<string, ProviderInstanceHooks>;
   /** Optional path to persist non-background provider catalogs across daemon restarts. */
   catalogCachePath?: string;
-  /** Refreshes enabled providers in the background; omitted, catalogues refresh only on request. */
-  backgroundRefresh?: ProviderBackgroundRefreshOptions;
-}
-
-export interface ProviderBackgroundRefreshOptions {
-  intervalMs: number;
-  timers?: ProviderRefreshTimers;
 }
 
 /**
@@ -387,7 +375,6 @@ export class ProviderSnapshotManager {
   readonly installations: ProviderInstallations;
   private pluginProvidersSettled = false;
   private readonly catalogCache: ProviderCatalogCache | null;
-  private readonly refreshSchedule: ProviderRefreshSchedule | null;
 
   constructor(options: ProviderSnapshotManagerOptions) {
     this.logger = options.logger;
@@ -429,15 +416,6 @@ export class ProviderSnapshotManager {
       },
       refreshProvider: (provider) => this.refreshSettingsSnapshot({ providers: [provider] }),
     });
-    this.refreshSchedule = options.backgroundRefresh
-      ? new ProviderRefreshSchedule({
-          intervalMs: options.backgroundRefresh.intervalMs,
-          timers: options.backgroundRefresh.timers ?? systemProviderRefreshTimers,
-          refresh: (provider) => this.refreshAllTargets([provider], "background"),
-          logger: options.logger,
-        })
-      : null;
-    this.refreshSchedule?.setProviders(this.getBackgroundRefreshProviderIds());
   }
 
   getSnapshot(cwd?: string): ProviderSnapshot {
@@ -1371,8 +1349,6 @@ export class ProviderSnapshotManager {
     this.providerClients = clients;
     this.warnUnknownProviderOverrides();
     this.clearProviderSnapshots([...changed]);
-    this.refreshSchedule?.setProviders(this.getBackgroundRefreshProviderIds());
-    this.refreshSchedule?.recordRefresh([...changed]);
     const providers = [...changed].filter((provider) => generation.definitions[provider]);
     if (providers.length === 0) return;
     for (const cwd of this.targets.keys()) {
@@ -1441,7 +1417,6 @@ export class ProviderSnapshotManager {
 
   private stop(): void {
     this.destroyed = true;
-    this.refreshSchedule?.dispose();
     for (const target of this.targets.values()) {
       clearTimeout(target.pending?.timer);
       target.pending = undefined;
@@ -1696,7 +1671,6 @@ export class ProviderSnapshotManager {
     providers: AgentProvider[],
     reason: RefreshReason,
   ): Promise<void> {
-    this.refreshSchedule?.recordRefresh(providers);
     await this.loadProviders({
       snapshotCwd: target.snapshotCwd,
       catalogScope: target.catalogScope,
@@ -2233,13 +2207,6 @@ export class ProviderSnapshotManager {
 
   private getProviderIds(): AgentProvider[] {
     return [...this.generation.order];
-  }
-
-  private getBackgroundRefreshProviderIds(): AgentProvider[] {
-    return this.generation.order.filter((provider) => {
-      const definition = this.generation.definitions[provider]!;
-      return definition.enabled && (definition.catalogRefresh ?? "background") === "background";
-    });
   }
 
   private resolveRefreshProviders(providers?: AgentProvider[]): AgentProvider[] | undefined {
