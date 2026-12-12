@@ -48,6 +48,7 @@ import { TraeACPAgentClient } from "./providers/trae-acp-agent.js";
 import { MockLoadTestAgentClient } from "./providers/mock-load-test-agent.js";
 import { MockSlowProviderClient } from "./providers/mock-slow-provider.js";
 import { convertLegacyOptions } from "./option-controls.js";
+import { getBuiltinProviderIconSvg } from "./builtin-provider-icons.js";
 import { mergeProviderOptions } from "./provider-options.js";
 import {
   AGENT_PROVIDER_DEFINITIONS,
@@ -310,11 +311,16 @@ function createDerivedDefinition(
     throw new Error(`Custom provider '${providerId}' requires a label`);
   }
 
+  // FORK(derived-icons): built-ins render from app components without iconSvg; attach a static
+  // SVG when deriving from a built-in, keeping any existing iconSvg (e.g. plugin providers).
+  const iconSvg = baseDefinition.iconSvg ?? getBuiltinProviderIconSvg(baseDefinition.id);
+
   return {
     ...baseDefinition,
     id: providerId,
     label: override.label,
     description: override.description ?? baseDefinition.description,
+    ...(iconSvg ? { iconSvg } : {}),
   };
 }
 
