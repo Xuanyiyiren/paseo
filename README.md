@@ -259,8 +259,13 @@ Upstream only allowed `agents.providers.<id>.extends` to target hardcoded built-
 Users wrapping plugin providers (for example with `bwrap` scripts) had to fall back to `extends: "acp"`, losing the plugin's icon, model/thinking grouping, and ACP tool transformers.
 
 **Change:** `packages/protocol/src/provider-config.ts` adds `"antigravity"` to `validExtendsValues`.
-`buildProviderRegistry` (`packages/server/src/server/agent/provider-registry.ts`) builds providers derived from a plugin through that plugin's client factory; built-in derivation is unchanged.
+`buildProviderRegistry` (`packages/server/src/server/agent/provider-registry.ts`) builds providers derived from a plugin through that plugin's client factory.
 `ProviderSnapshotManager` (`packages/server/src/server/agent/provider-snapshot-manager.ts`) defers an `extends` entry until its base registers, rebuilds derived providers when their plugin reloads, and warns when a base never registers.
+
+### Inherit built-in provider icons
+
+Upstream shows a generic bot icon for custom providers that extend a built-in provider ([#6967](https://github.com/getpaseo/paseo/issues/6967)).
+This fork sends the base provider's icon through the existing `iconSvg` field, so official clients can display it without an update.
 
 ## How to use this fork
 

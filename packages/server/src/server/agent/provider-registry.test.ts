@@ -1154,6 +1154,21 @@ test("extends a plugin-registered provider and preserves icon, thinking options,
   });
 });
 
+test("derived built-in providers inherit distinct SVG icons", () => {
+  const builtinIds = ["claude", "codex", "copilot", "opencode", "pi", "omp"] as const;
+  const registry = buildProviderRegistry(logger, {
+    providerOverrides: Object.fromEntries(
+      builtinIds.map((id) => [`${id}-derived`, { extends: id, label: `Derived ${id}` }]),
+    ),
+  });
+
+  const svgs = builtinIds.map((id) => registry[`${id}-derived`].iconSvg);
+  for (const svg of svgs) {
+    expect(svg).toMatch(/^<svg\b/);
+  }
+  expect(new Set(svgs).size).toBe(builtinIds.length);
+});
+
 describe("model merging", () => {
   test("profile models replace runtime models", async () => {
     mockState.runtimeModels.set("codex", [
