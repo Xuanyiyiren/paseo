@@ -253,3 +253,45 @@ Because Paseo acts as a wrapper layer over external agent CLIs, launching those 
 
 **Change:** Removed the background refresh scheduler (`packages/server/src/server/agent/provider-refresh-schedule.ts`), its tests, and its wiring in `packages/server/src/server/bootstrap.ts` and `packages/server/src/server/agent/provider-snapshot-manager.ts`.
 Provider catalogs are now discovered on first use and refreshed only when the user asks.
+
+### Merged upstream
+
+Two features this fork carried are now in upstream, so the fork dropped them.
+Both landed in [PR #13153](https://github.com/getpaseo/paseo/pull/13153) on 2026-12-19, after v0.22.0.
+
+- `extends` for plugin-registered providers such as `antigravity`: requested in [discussion #10677](https://github.com/getpaseo/paseo/discussions/10677) on 2026-11-24 and shipped in this fork on 2026-11-25 (`97d70b40`).
+- Derived providers inheriting their base provider's icon: shipped in this fork on 2026-12-13 (`1ad48c31`).
+
+The pre-rebase fork, based on v0.21.4, is kept as the `archive/v0.21.4-fork` branch.
+
+## How to use this fork
+
+Build the daemon and CLI from this repository and use them in place of the npm-installed `@getpaseo/cli`.
+The build keeps using `~/.paseo` and port `6767`, so your existing config and agents carry over.
+
+Clone and build first; your current daemon keeps running meanwhile.
+
+```bash
+git clone https://github.com/Xuanyiyiren/paseo.git
+cd paseo
+npm ci
+npm run build:server
+npm run build:daemon-web-ui   # only if you open the web UI at http://localhost:6767/
+```
+
+If you installed Paseo from npm, stop its daemon and uninstall it.
+Stop first, because `paseo daemon stop` still runs from the npm package.
+
+```bash
+paseo daemon stop
+npm uninstall -g @getpaseo/cli
+```
+
+Link this build's CLI and start the daemon.
+
+```bash
+ln -s "$PWD/packages/cli/bin/paseo" ~/.local/bin/paseo   # ~/.local/bin must be on PATH
+paseo daemon start
+```
+
+After each `git pull`, rerun the build steps and `paseo daemon restart`.
