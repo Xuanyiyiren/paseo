@@ -3,7 +3,6 @@ import { i18n } from "@/i18n/i18next";
 import {
   acknowledgeDeferredRefresh,
   applyPushedReport,
-  nextUsagePollDelayMs,
   resolveUsageReport,
   markUsageRefreshFailure,
   displayPercent,
@@ -361,107 +360,6 @@ describe("applyPushedReport", () => {
   it("keeps the listed copy's defaultEnabled hint", () => {
     const hidden = { ...entry({}), defaultEnabled: false };
     expect(applyPushedReport([hidden], pushed)).toEqual([{ ...pushed, defaultEnabled: false }]);
-  });
-});
-
-describe("nextUsagePollDelayMs", () => {
-  const schedule = {
-    intervalMs: 300_000,
-    errorIntervalMs: 60_000,
-  };
-  const failed: UsageReportEntry = {
-    ...entry({}),
-    report: { status: "error", error: "Claude usage API returned 500" },
-  };
-
-  it("counts from the last update, so showing the summary again keeps the schedule", () => {
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [entry({})], updatedAt: 1_000, now: 241_000 }),
-    ).toBe(60_000);
-  });
-
-  it("polls soon when the last update is already older than the interval", () => {
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [entry({})], updatedAt: 1_000, now: 900_000 }),
-    ).toBe(1_000);
-  });
-
-  it("polls a failed report again after a minute", () => {
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [entry({}), failed], updatedAt: 0, now: 5 }),
-    ).toBe(60_000);
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [failed], updatedAt: 10_000, now: 40_000 }),
-    ).toBe(30_000);
-  });
-
-  it("polls a failure that waits on its retry time at that time, not sooner", () => {
-    const rateLimited: UsageReportEntry = {
-      ...failed,
-      report: {
-        status: "error",
-        error: "Rate limited by Claude.",
-        retryAt: new Date(3_600_000).toISOString(),
-      },
-    };
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [rateLimited], updatedAt: 0, now: 5 }),
-    ).toBe(300_000);
-    expect(
-      nextUsagePollDelayMs({
-        ...schedule,
-        reports: [rateLimited],
-        updatedAt: 3_500_000,
-        now: 3_500_000,
-      }),
-    ).toBe(100_000);
-    expect(
-      nextUsagePollDelayMs({
-        ...schedule,
-        reports: [rateLimited],
-        updatedAt: 3_600_000,
-        now: 3_600_000,
-      }),
-    ).toBe(60_000);
-  });
-
-  it("never polls sooner for a manual report's error, which waits for the user's Refresh", () => {
-    const manualFailed: UsageReportEntry = { ...failed, refresh: "manual" };
-    expect(
-      nextUsagePollDelayMs({ ...schedule, reports: [manualFailed], updatedAt: 0, now: 5 }),
-    ).toBe(300_000);
-  });
-
-  it("keeps transient deferred reports out of 60s error polling and waits for retryAt when sooner", () => {
-    const deferred: UsageReportEntry = {
-      ...entry({}),
-      refreshDeferred: {
-        reason: "Rate limited by Claude.",
-        retryAt: new Date(3_600_000).toISOString(),
-      },
-    };
-    // Far retryAt stays on normal 5m interval.
-    expect(nextUsagePollDelayMs({ ...schedule, reports: [deferred], updatedAt: 0, now: 5 })).toBe(
-      300_000,
-    );
-    // Sooner retryAt wakes up at retryAt, not before.
-    expect(
-      nextUsagePollDelayMs({
-        ...schedule,
-        reports: [deferred],
-        updatedAt: 3_500_000,
-        now: 3_500_000,
-      }),
-    ).toBe(100_000);
-    // Past retryAt on an available deferred report still stays on normal 5m interval (not 60s error polling).
-    expect(
-      nextUsagePollDelayMs({
-        ...schedule,
-        reports: [deferred],
-        updatedAt: 3_600_000,
-        now: 3_600_000,
-      }),
-    ).toBe(300_000);
   });
 });
 

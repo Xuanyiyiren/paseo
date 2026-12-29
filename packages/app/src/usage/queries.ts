@@ -26,7 +26,6 @@ import {
   acknowledgeDeferredRefresh,
   applyPushedReport,
   markUsageRefreshFailure,
-  nextUsagePollDelayMs,
   replaceReport,
   resolveAgentUsageView,
   resolveUsageRefresh,
@@ -43,9 +42,6 @@ import type { UsageReportEntry, UsageView } from "./types";
 // The daemon caches each report for five minutes, so re-reading it is cheap.
 // An explicit refresh passes `forceRefresh` to bypass that cache.
 const REPORTS_STALE_TIME_MS = 60_000;
-const REPORTS_REFETCH_INTERVAL_MS = 5 * 60_000;
-// A failed report is asked for again this often; the daemon backs its own retries off from 30s.
-const FAILED_REPORTS_REFETCH_INTERVAL_MS = 60_000;
 
 /** Every report list of a host: its own and each agent's. */
 function hostUsageQueryKey(serverId: string) {
@@ -196,18 +192,6 @@ function useLiveUsageReports(serverId: string | null, enabled: boolean): void {
   }, [client, connected, enabled, queryClient, serverId, supported]);
 }
 
-function pollDelay(query: {
-  state: { data: UsageReportEntry[] | undefined; dataUpdatedAt: number; errorUpdatedAt: number };
-}): number {
-  return nextUsagePollDelayMs({
-    reports: query.state.data,
-    updatedAt: Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt),
-    now: Date.now(),
-    intervalMs: REPORTS_REFETCH_INTERVAL_MS,
-    errorIntervalMs: FAILED_REPORTS_REFETCH_INTERVAL_MS,
-  });
-}
-
 function supportsUsage(session: SessionState | undefined): boolean {
   return supportsUsageReports(session?.serverInfo?.features);
 }
@@ -241,7 +225,7 @@ function useHostReportsQuery(
       UsageReportEntry[],
       ReturnType<typeof usageReportsQueryKey>
     >,
-    "enabled" | "refetchOnMount" | "refetchInterval"
+    "enabled" | "refetchOnMount"
   >,
 ) {
   const queryClient = useQueryClient();
@@ -290,15 +274,14 @@ const NO_REPORTS: UsageReportEntry[] = [];
 
 interface UsageHostReportsInput {
   serverId: string | null;
-  shouldPoll?: boolean;
 }
 
 /**
- * A host's reports, with periodic refresh enabled only by the visible sidebar summary. The last
- * list stays while the host is away. `settled` turns true once a report list has finished loading
- * or failed, or there is none to load, which includes a host that is away.
+ * A host's reports, as the sidebar summary shows them. The last list stays while the host is away.
+ * `settled` turns true once a report list has finished loading or failed, or there is none to
+ * load, which includes a host that is away.
  */
-export function useUsageHostReports({ serverId, shouldPoll = false }: UsageHostReportsInput): {
+export function useUsageHostReports({ serverId }: UsageHostReportsInput): {
   reports: UsageReportEntry[];
   settled: boolean;
 } {
@@ -306,13 +289,8 @@ export function useUsageHostReports({ serverId, shouldPoll = false }: UsageHostR
   const isConnected = useHostRuntimeIsConnected(serverId ?? "");
   const query = useHostReportsQuery(serverId, {
     enabled: setting.enabled,
-    // Respect `staleTimeMs` instead of the `"always"` default so hiding and
-    // reopening the sidebar does not trigger an extra fetch or reset `dataUpdatedAt`, and do not
-    // refetch stale cached reports when an inactive offscreen drawer warms up on idle.
-    refetchOnMount: shouldPoll,
-    // Re-read after every update of the reports, so the next poll is due five minutes after the
-    // last one landed, however often the summary was hidden in between.
-    refetchInterval: shouldPoll ? pollDelay : false,
+    // Showing the summary again does not re-read the list; pushed reports keep it current.
+    refetchOnMount: false,
   });
   useLiveUsageReports(serverId, setting.enabled);
   if (serverId === null || !setting.ready) {

@@ -182,38 +182,6 @@ export function applyPushedReport(
 }
 
 /**
- * How long until the next poll, counted from the last time the reports were updated rather than
- * from when the poller mounted, so hiding and showing the summary keeps the schedule. A failed
- * report is polled again sooner; the daemon decides when a retry reaches the vendor. A failure
- * that says when to retry, such as a rate limit, is polled at that time and no sooner. A manual
- * report changes only on the user's Refresh and is no reason to poll sooner.
- */
-export function nextUsagePollDelayMs(input: {
-  reports: readonly UsageReportEntry[] | undefined;
-  updatedAt: number;
-  now: number;
-  intervalMs: number;
-  errorIntervalMs: number;
-}): number {
-  let failed = false;
-  let retryAt = Number.POSITIVE_INFINITY;
-  for (const entry of input.reports ?? []) {
-    if (entry.refresh === "manual") continue;
-    if (entry.report.status === "error") {
-      const waitsUntil = entry.report.retryAt ? Date.parse(entry.report.retryAt) : Number.NaN;
-      if (waitsUntil > input.now) retryAt = Math.min(retryAt, waitsUntil);
-      else failed = true;
-    } else if (entry.report.status === "available" && entry.refreshDeferred) {
-      const waitsUntil = Date.parse(entry.refreshDeferred.retryAt);
-      if (waitsUntil > input.now) retryAt = Math.min(retryAt, waitsUntil);
-    }
-  }
-  const interval = failed ? input.errorIntervalMs : input.intervalMs;
-  const scheduled = input.updatedAt <= 0 ? interval : interval - (input.now - input.updatedAt);
-  return Math.max(1_000, Math.min(scheduled, retryAt - input.now));
-}
-
-/**
  * A report list with one streamed report in place of its previous copy, or appended if new. A
  * copy fetched after the streamed one stays.
  */
