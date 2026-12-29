@@ -1207,7 +1207,8 @@ export class PluginService {
           id: source.id,
           label: source.label,
           icon: source.icon,
-          refresh: source.refresh,
+          // Query only when the user asks, so no request goes out on their account unprompted.
+          refresh: "manual",
           cacheTtlMs: source.cacheTtlMs,
           provider: ownsProviderLaunch ? source.provider : undefined,
           providers: source.providers ?? (source.provider ? [source.provider] : undefined),

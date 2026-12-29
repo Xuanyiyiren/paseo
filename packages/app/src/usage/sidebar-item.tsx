@@ -32,8 +32,6 @@ import {
 import { lucideIcon } from "@/components/ui/icon";
 import { density } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
-import { useRetainedPanelActive } from "@/components/retained-panel";
-import { useAppVisible } from "@/hooks/use-app-visible";
 import { useAppSettings } from "@/hooks/use-settings";
 import { builtinSidebarNavIcon, builtinSidebarNavLabelKey } from "@/sidebar-nav";
 import { useUsageDisplay } from "./display";
@@ -70,12 +68,9 @@ const errorIconColor = (theme: Theme) => ({ color: theme.colors.statusDanger });
 /** What the sidebar Usage item shows, from its host's reports and the user's pins. */
 function useUsageSidebarItemState(): UsageSidebarItemState {
   const { t } = useTranslation();
-  const active = useRetainedPanelActive();
-  const isAppVisible = useAppVisible();
   const host = useSidebarUsageHost();
   const { reports, settled } = useUsageHostReports({
     serverId: host.serverId,
-    shouldPoll: active && isAppVisible,
   });
   const { preferences } = useUsageDisplay(reports);
   const sources = useMemo(
